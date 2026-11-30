@@ -17,8 +17,6 @@ Acquiring new customers is significantly more expensive than retaining existing 
 2. How does purchase behavior differ between **B2B** (corporate domains) and **B2C** (`gmail`/`hotmail`) clients?
 3. Which high-value customers (`Exclusive` tier) should marketing prioritize for retention campaigns?
 
----
-
 ## Repository Structure
 * `datasets/`: Raw transactional CSV files (`Customers.csv`, `Orders.csv`, `Items.csv`, `Bills.csv`).
 * `queries/`: SQL scripts for relational schema setup, behavioral feature engineering, and RFM health scoring.
