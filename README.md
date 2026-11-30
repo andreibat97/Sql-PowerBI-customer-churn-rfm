@@ -9,7 +9,6 @@ An end-to-end Data Analytics project built with **SQL** and **Power BI** to eval
 <p align="center">
   <img src="queries/entity_relation_schema.webp" alt="Executive BI Dashboard" width="850">
 </p>
----
 
 ## Business Problem
 Acquiring new customers is significantly more expensive than retaining existing ones. This project analyzes transactional order data across **EMEA** and **AMER** regions to answer three core business questions:
