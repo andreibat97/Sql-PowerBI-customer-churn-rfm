@@ -8,6 +8,9 @@ An end-to-end Data Analytics project built with **SQL** and **Power BI** to eval
   <img src="powerbi/Dashboard_RFM-1.png" alt="Executive BI Dashboard" width="850">
 </p>
 
+<p align="center">
+  <img src="queries/entity_relation_schema.webp" alt="Executive BI Dashboard" width="850">
+</p>
 ---
 
 ## Business Problem
