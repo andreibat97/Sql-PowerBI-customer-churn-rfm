@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business Report: RFM and Churn Analysis</title>
+<style>
+  :root{--bg:#333333;--card:#3B3B3B;--border:#555555;--text:#FFFFFF;--muted:#CCCCCC}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Inter,Arial,sans-serif}
+  .report{display:flex;flex-direction:column;gap:10px;padding:12px 16px;height:100vh;min-height:700px;max-width:1920px;margin:0 auto}
+  header{display:grid;grid-template-columns:minmax(0,30fr) minmax(0,70fr);gap:14px;align-items:center}
+  h1{font-size:clamp(22px,2.5vw,40px);line-height:1.15;font-weight:700}
+  h1 span{display:block}
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 6px;text-align:center}
+  .kpi b{display:block;font-size:clamp(24px,2.6vw,40px);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .kpi small{display:block;font-size:clamp(12px,1vw,16px);color:var(--muted)}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,35fr) minmax(0,35fr) minmax(0,30fr);gap:18px}
+  .col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+  section{display:flex;flex-direction:column;min-height:0}
+  h2{font-size:clamp(15px,1.2vw,21px);font-weight:600;line-height:1.3}
+  .head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;min-height:56px}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);margin-top:6px;list-style:none;align-items:center}
+  .legend strong{margin-right:2px}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+  .legend.center{justify-content:center}
+  .legend.right{justify-content:flex-end}
+  .chart{flex:1;min-height:0;width:100%}
+  .slicer{display:flex;gap:8px}
+  .slicer button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;font:inherit;font-size:clamp(13px,1.2vw,18px);height:52px;padding:0 10px;cursor:pointer;transition:border-color .2s,box-shadow .2s,background .2s}
+  .slicer button:hover{background:#464646}
+  .slicer button:focus-visible,#reset:focus-visible{outline:2px solid #A2B9C2;outline-offset:2px}
+  .slicer button[aria-pressed="true"]{border-color:#FFFFFF;box-shadow:0 0 0 1px #FFFFFF;font-weight:700}
+  #health button{flex:1}
+  #reset{position:absolute;right:0;top:0;z-index:5;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:4px;font:inherit;font-size:12px;padding:3px 10px;cursor:pointer}
+  #reset:hover{color:#FFF;border-color:#FFF}
+  #reset[hidden]{display:none}
+  #error{display:none;background:#5a3030;padding:10px;border-radius:6px}
+  @media (max-width:1100px){
+    .report{height:auto}
+    section{flex:none!important}
+    header{grid-template-columns:1fr}
+    h1 span{display:inline}
+    main{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .col:last-child{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    section .chart{flex:none;height:300px}
+    #treemap{height:360px!important}
+  }
+  @media (max-width:720px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .kpi:last-child{grid-column:1/-1}
+    main,.col:last-child{grid-template-columns:minmax(0,1fr);display:grid}
+    .col{display:flex}
+    .head{flex-wrap:wrap}
+  }
+</style>
+</head>
+<body>
+<div class="report">
+  <header>
+    <div>
+      <h1><span>Business Report: RFM </span><span>and Churn Analysis</span></h1>
+    </div>
+    <div class="kpis" aria-live="polite">
+      <div class="kpi"><b id="kTotal">–</b><small>Total of Customers</small></div>
+      <div class="kpi"><b id="kOrders">–</b><small>Avg Orders by client</small></div>
+      <div class="kpi"><b id="kSpan">–</b><small>Avg Cust. Span</small></div>
+      <div class="kpi"><b id="kPoints">–</b><small>Avg Health Points</small></div>
+      <div class="kpi"><b id="kMode">–</b><small>Category popular</small></div>
+    </div>
+  </header>
+  <div id="error" role="alert">The chart library could not be loaded. Check your internet connection and reload the page.</div>
+
+  <main>
+    <div class="col">
+      <section style="flex:2.5">
+        <div class="head">
+          <div>
+            <h2>Business region and types of client</h2>
+            <ul class="legend"><li><strong>Business regions</strong></li><li><i style="background:#A2B9C2"></i>EMEA</li><li><i style="background:#F2B729"></i>AMER</li></ul>
+          </div>
+          <div class="slicer" id="region" role="group" aria-label="Business_region filter"></div>
+        </div>
+        <div class="chart" id="treemap" style="margin-top:6px"></div>
+      </section>
+      <section style="flex:1">
+        <h2>Count Customers by Region</h2>
+        <ul class="legend"><li><strong>Business_region</strong></li><li><i style="background:#F2B729"></i>AMER</li><li><i style="background:#A2B9C2"></i>EMEA</li></ul>
+        <div class="chart" id="regionBar"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <div class="slicer" id="health" role="group" aria-label="customer_health_score filter"></div>
+      <section style="flex:1;position:relative">
+        <button id="reset" type="button" hidden>&#8635; Reset filters</button>
+        <div class="chart" id="pie"></div>
+        <ul class="legend center"><li><i style="background:#A2B9C2"></i>B2C</li><li><i style="background:#F2B729"></i>B2B</li></ul>
+      </section>
+      <section style="flex:1.35">
+        <h2>Risk and Loyal analysis</h2>
+        <ul class="legend right"><li><strong>Business region</strong></li><li><i style="background:#F2B729"></i>AMER</li><li><i style="background:#A2B9C2"></i>EMEA</li></ul>
+        <div class="chart" id="risk"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section style="flex:1">
+        <h2>Customer Health Category (RFM Summary)</h2>
+        <div class="chart" id="funnel"></div>
+      </section>
+      <section style="flex:1">
+        <h2>Customer by RFM (Avg Points)</h2>
+        <ul class="legend"><li><i style="background:#A2B9C2"></i>Exclusive</li><li><i style="background:#F2B729"></i>Hiva</li><li><i style="background:#5B626E"></i>Non Hiva</li></ul>
+        <div class="chart" id="points"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- CustomerChurnLoyaltySegmentation.csv joined with RFMComputingPoints.csv on customer_id (names and emails omitted) -->
+<script>
+const DATA = [
+{"customer_id":"CID049","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID029","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID005","type_client":"B2C","Business_region":"EMEA","first_order":"2023-11-12","last_order":"2023-11-12","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID050","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-14","last_order":"2022-11-12","quantity_orders":3,"customer_span":90,"avg_days_between_orders":45.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID051","type_client":"B2B","Business_region":"EMEA","first_order":"2023-11-28","last_order":"2023-11-28","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID052","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-05","last_order":"2022-12-05","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID053","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID054","type_client":"B2B","Business_region":"EMEA","first_order":"2022-12-12","last_order":"2023-02-19","quantity_orders":2,"customer_span":69,"avg_days_between_orders":69.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID055","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID056","type_client":"B2C","Business_region":"AMER","first_order":"2022-09-14","last_order":"2022-12-08","quantity_orders":3,"customer_span":85,"avg_days_between_orders":42.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID041","type_client":"B2C","Business_region":"EMEA","first_order":"2023-03-31","last_order":"2023-03-31","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID018","type_client":"B2B","Business_region":"EMEA","first_order":"2022-10-02","last_order":"2023-04-30","quantity_orders":3,"customer_span":210,"avg_days_between_orders":105.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID057","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID058","type_client":"B2C","Business_region":"EMEA","first_order":"2022-06-29","last_order":"2023-03-25","quantity_orders":3,"customer_span":269,"avg_days_between_orders":134.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID059","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID060","type_client":"B2B","Business_region":"EMEA","first_order":"2022-07-22","last_order":"2022-10-23","quantity_orders":2,"customer_span":93,"avg_days_between_orders":93.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID061","type_client":"B2C","Business_region":"AMER","first_order":"2023-10-10","last_order":"2023-10-10","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID062","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-28","last_order":"2023-03-12","quantity_orders":3,"customer_span":74,"avg_days_between_orders":37.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID043","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID011","type_client":"B2C","Business_region":"EMEA","first_order":"2023-09-01","last_order":"2023-10-04","quantity_orders":2,"customer_span":33,"avg_days_between_orders":33.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":2,"total_points":8,"customer_health_score":"Exclusive"},
+{"customer_id":"CID034","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-08","last_order":"2023-01-03","quantity_orders":2,"customer_span":26,"avg_days_between_orders":26.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID063","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID196","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-17","last_order":"2023-02-15","quantity_orders":4,"customer_span":121,"avg_days_between_orders":40.33,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":4,"total_points":9,"customer_health_score":"Exclusive"},
+{"customer_id":"CID198","type_client":"B2B","Business_region":"AMER","first_order":"2022-06-29","last_order":"2023-03-15","quantity_orders":3,"customer_span":259,"avg_days_between_orders":129.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID064","type_client":"B2C","Business_region":"EMEA","first_order":"2022-04-19","last_order":"2022-08-28","quantity_orders":2,"customer_span":131,"avg_days_between_orders":131.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID197","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID199","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID200","type_client":"B2C","Business_region":"EMEA","first_order":"2022-04-05","last_order":"2022-06-01","quantity_orders":4,"customer_span":57,"avg_days_between_orders":19.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":2,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID201","type_client":"B2B","Business_region":"EMEA","first_order":"2023-10-21","last_order":"2023-10-21","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID202","type_client":"B2C","Business_region":"AMER","first_order":"2023-01-31","last_order":"2023-03-08","quantity_orders":3,"customer_span":36,"avg_days_between_orders":18.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID065","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID203","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID204","type_client":"B2B","Business_region":"EMEA","first_order":"2022-04-03","last_order":"2022-12-12","quantity_orders":3,"customer_span":253,"avg_days_between_orders":126.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID205","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID066","type_client":"B2B","Business_region":"EMEA","first_order":"2022-09-12","last_order":"2023-01-19","quantity_orders":3,"customer_span":129,"avg_days_between_orders":64.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID025","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID206","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-12","last_order":"2022-09-19","quantity_orders":3,"customer_span":38,"avg_days_between_orders":19.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID207","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID208","type_client":"B2C","Business_region":"AMER","first_order":"2022-11-14","last_order":"2022-12-05","quantity_orders":3,"customer_span":21,"avg_days_between_orders":10.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID209","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID210","type_client":"B2B","Business_region":"EMEA","first_order":"2022-06-11","last_order":"2022-06-11","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID211","type_client":"B2C","Business_region":"EMEA","first_order":"2023-09-05","last_order":"2023-09-05","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID067","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID212","type_client":"B2C","Business_region":"EMEA","first_order":"2023-01-04","last_order":"2023-03-12","quantity_orders":3,"customer_span":67,"avg_days_between_orders":33.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID213","type_client":"B2B","Business_region":"EMEA","first_order":"2023-07-06","last_order":"2023-07-06","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID015","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID068","type_client":"B2C","Business_region":"AMER","first_order":"2022-09-15","last_order":"2023-02-22","quantity_orders":3,"customer_span":160,"avg_days_between_orders":80.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID214","type_client":"B2C","Business_region":"AMER","first_order":"2022-11-10","last_order":"2022-11-22","quantity_orders":3,"customer_span":12,"avg_days_between_orders":6.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID215","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID216","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-31","last_order":"2022-08-22","quantity_orders":3,"customer_span":83,"avg_days_between_orders":41.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID069","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID030","type_client":"B2B","Business_region":"EMEA","first_order":"2022-06-11","last_order":"2022-09-18","quantity_orders":3,"customer_span":99,"avg_days_between_orders":49.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID006","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-28","last_order":"2023-01-25","quantity_orders":2,"customer_span":58,"avg_days_between_orders":58.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID070","type_client":"B2C","Business_region":"EMEA","first_order":"2022-07-20","last_order":"2022-12-05","quantity_orders":3,"customer_span":138,"avg_days_between_orders":69.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID217","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID218","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-19","last_order":"2022-11-29","quantity_orders":3,"customer_span":71,"avg_days_between_orders":35.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID219","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID220","type_client":"B2C","Business_region":"AMER","first_order":"2023-03-09","last_order":"2023-04-23","quantity_orders":3,"customer_span":45,"avg_days_between_orders":22.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID221","type_client":"B2C","Business_region":"AMER","first_order":"2023-07-11","last_order":"2023-07-11","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID071","type_client":"B2C","Business_region":"EMEA","first_order":"2023-07-29","last_order":"2023-07-29","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID019","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID072","type_client":"B2B","Business_region":"EMEA","first_order":"2022-06-05","last_order":"2022-09-05","quantity_orders":3,"customer_span":92,"avg_days_between_orders":46.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID222","type_client":"B2B","Business_region":"EMEA","first_order":"2022-08-13","last_order":"2022-09-02","quantity_orders":3,"customer_span":20,"avg_days_between_orders":10.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID223","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID224","type_client":"B2C","Business_region":"EMEA","first_order":"2022-11-19","last_order":"2023-03-12","quantity_orders":3,"customer_span":113,"avg_days_between_orders":56.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID225","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID073","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID226","type_client":"B2C","Business_region":"AMER","first_order":"2022-07-03","last_order":"2022-12-15","quantity_orders":4,"customer_span":165,"avg_days_between_orders":55.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":4,"total_points":9,"customer_health_score":"Exclusive"},
+{"customer_id":"CID074","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-03","last_order":"2022-11-26","quantity_orders":3,"customer_span":115,"avg_days_between_orders":57.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID047","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID024","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-18","last_order":"2022-12-04","quantity_orders":2,"customer_span":16,"avg_days_between_orders":16.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID227","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID228","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-04","last_order":"2022-12-25","quantity_orders":3,"customer_span":51,"avg_days_between_orders":25.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID075","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID229","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID230","type_client":"B2C","Business_region":"EMEA","first_order":"2022-05-20","last_order":"2022-06-09","quantity_orders":2,"customer_span":20,"avg_days_between_orders":20.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID231","type_client":"B2B","Business_region":"EMEA","first_order":"2023-10-14","last_order":"2023-10-14","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID232","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-25","last_order":"2023-02-05","quantity_orders":3,"customer_span":42,"avg_days_between_orders":21.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID233","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID076","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-12","last_order":"2022-10-14","quantity_orders":3,"customer_span":32,"avg_days_between_orders":16.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID234","type_client":"B2B","Business_region":"EMEA","first_order":"2022-04-12","last_order":"2022-04-29","quantity_orders":3,"customer_span":17,"avg_days_between_orders":8.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID235","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID236","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-15","last_order":"2022-10-15","quantity_orders":3,"customer_span":61,"avg_days_between_orders":30.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID237","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID238","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-12","last_order":"2022-11-05","quantity_orders":3,"customer_span":24,"avg_days_between_orders":12.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID239","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID240","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-12","last_order":"2022-06-14","quantity_orders":3,"customer_span":33,"avg_days_between_orders":16.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID077","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID241","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID242","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-26","last_order":"2023-08-22","quantity_orders":4,"customer_span":239,"avg_days_between_orders":79.67,"customer_risk":"Medium Risk","customer_loyalty":"Loyal","recency_score":2,"frequency_score":4,"monetary_span_score":4,"total_points":10,"customer_health_score":"Exclusive"},
+{"customer_id":"CID243","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID078","type_client":"B2B","Business_region":"EMEA","first_order":"2022-12-02","last_order":"2023-04-03","quantity_orders":3,"customer_span":122,"avg_days_between_orders":61.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID244","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-02","last_order":"2022-11-05","quantity_orders":3,"customer_span":34,"avg_days_between_orders":17.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID245","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID246","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-14","last_order":"2022-11-30","quantity_orders":3,"customer_span":200,"avg_days_between_orders":100.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID247","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID014","type_client":"B2C","Business_region":"AMER","first_order":"2022-09-24","last_order":"2022-11-22","quantity_orders":3,"customer_span":59,"avg_days_between_orders":29.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID079","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID248","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-12","last_order":"2022-12-22","quantity_orders":3,"customer_span":101,"avg_days_between_orders":50.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID249","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID080","type_client":"B2C","Business_region":"AMER","first_order":"2022-05-12","last_order":"2022-08-14","quantity_orders":2,"customer_span":94,"avg_days_between_orders":94.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID250","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-15","last_order":"2023-02-19","quantity_orders":4,"customer_span":66,"avg_days_between_orders":22.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":2,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID251","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID252","type_client":"B2B","Business_region":"EMEA","first_order":"2022-07-10","last_order":"2022-07-27","quantity_orders":2,"customer_span":17,"avg_days_between_orders":17.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID081","type_client":"B2B","Business_region":"EMEA","first_order":"2023-10-18","last_order":"2023-10-18","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID253","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID254","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-05","last_order":"2023-01-25","quantity_orders":4,"customer_span":51,"avg_days_between_orders":17.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":2,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID255","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID256","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-11","last_order":"2023-01-25","quantity_orders":4,"customer_span":167,"avg_days_between_orders":55.67,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":4,"total_points":9,"customer_health_score":"Exclusive"},
+{"customer_id":"CID257","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID258","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-02","last_order":"2022-11-18","quantity_orders":3,"customer_span":16,"avg_days_between_orders":8.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID082","type_client":"B2C","Business_region":"EMEA","first_order":"2023-01-28","last_order":"2023-04-18","quantity_orders":3,"customer_span":80,"avg_days_between_orders":40.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID259","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID083","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID260","type_client":"B2C","Business_region":"EMEA","first_order":"2022-03-20","last_order":"2022-03-29","quantity_orders":3,"customer_span":9,"avg_days_between_orders":4.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID261","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID084","type_client":"B2B","Business_region":"EMEA","first_order":"2022-04-15","last_order":"2022-11-27","quantity_orders":2,"customer_span":226,"avg_days_between_orders":226.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID262","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-12","last_order":"2023-01-12","quantity_orders":3,"customer_span":31,"avg_days_between_orders":15.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID263","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID264","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-25","last_order":"2022-12-02","quantity_orders":3,"customer_span":191,"avg_days_between_orders":95.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID265","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID266","type_client":"B2C","Business_region":"EMEA","first_order":"2022-06-14","last_order":"2022-12-10","quantity_orders":3,"customer_span":179,"avg_days_between_orders":89.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID085","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID267","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID268","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-14","last_order":"2022-10-24","quantity_orders":3,"customer_span":10,"avg_days_between_orders":5.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID086","type_client":"B2C","Business_region":"AMER","first_order":"2022-07-18","last_order":"2022-08-08","quantity_orders":2,"customer_span":21,"avg_days_between_orders":21.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID087","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID269","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID088","type_client":"B2C","Business_region":"EMEA","first_order":"2022-07-14","last_order":"2022-12-19","quantity_orders":3,"customer_span":158,"avg_days_between_orders":79.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID270","type_client":"B2B","Business_region":"EMEA","first_order":"2022-08-04","last_order":"2022-09-24","quantity_orders":3,"customer_span":51,"avg_days_between_orders":25.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID271","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID272","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-25","last_order":"2022-10-17","quantity_orders":3,"customer_span":22,"avg_days_between_orders":11.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID089","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID273","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID274","type_client":"B2C","Business_region":"AMER","first_order":"2022-11-29","last_order":"2022-12-22","quantity_orders":3,"customer_span":23,"avg_days_between_orders":11.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID090","type_client":"B2B","Business_region":"EMEA","first_order":"2022-07-04","last_order":"2022-09-05","quantity_orders":2,"customer_span":63,"avg_days_between_orders":63.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID275","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID276","type_client":"B2B","Business_region":"EMEA","first_order":"2023-01-22","last_order":"2023-02-14","quantity_orders":3,"customer_span":23,"avg_days_between_orders":11.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID277","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID091","type_client":"B2C","Business_region":"AMER","first_order":"2023-09-09","last_order":"2023-09-09","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID278","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-22","last_order":"2022-11-29","quantity_orders":3,"customer_span":99,"avg_days_between_orders":49.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID279","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID280","type_client":"B2C","Business_region":"AMER","first_order":"2022-11-25","last_order":"2022-12-22","quantity_orders":4,"customer_span":27,"avg_days_between_orders":9.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":1,"total_points":6,"customer_health_score":"Hiva"},
+{"customer_id":"CID281","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID282","type_client":"B2B","Business_region":"EMEA","first_order":"2022-08-22","last_order":"2022-09-29","quantity_orders":2,"customer_span":38,"avg_days_between_orders":38.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID092","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-15","last_order":"2023-02-28","quantity_orders":3,"customer_span":75,"avg_days_between_orders":37.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID002","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-18","last_order":"2022-11-05","quantity_orders":2,"customer_span":18,"avg_days_between_orders":18.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID283","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID093","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID284","type_client":"B2C","Business_region":"EMEA","first_order":"2022-05-15","last_order":"2022-09-09","quantity_orders":4,"customer_span":117,"avg_days_between_orders":39.0,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":4,"total_points":9,"customer_health_score":"Exclusive"},
+{"customer_id":"CID094","type_client":"B2C","Business_region":"EMEA","first_order":"2022-11-15","last_order":"2023-01-12","quantity_orders":2,"customer_span":58,"avg_days_between_orders":58.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID095","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID286","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-19","last_order":"2022-11-02","quantity_orders":4,"customer_span":44,"avg_days_between_orders":14.67,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":2,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID287","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID288","type_client":"B2B","Business_region":"AMER","first_order":"2022-12-15","last_order":"2023-01-11","quantity_orders":3,"customer_span":27,"avg_days_between_orders":13.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID285","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID096","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-20","last_order":"2022-12-25","quantity_orders":3,"customer_span":219,"avg_days_between_orders":109.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID289","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID097","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID021","type_client":"B2B","Business_region":"EMEA","first_order":"2023-09-02","last_order":"2023-09-02","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID098","type_client":"B2C","Business_region":"AMER","first_order":"2022-09-02","last_order":"2023-01-12","quantity_orders":3,"customer_span":132,"avg_days_between_orders":66.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID290","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-03","last_order":"2022-08-06","quantity_orders":3,"customer_span":3,"avg_days_between_orders":1.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID291","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID099","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID292","type_client":"B2C","Business_region":"EMEA","first_order":"2022-05-19","last_order":"2022-09-18","quantity_orders":3,"customer_span":122,"avg_days_between_orders":61.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID100","type_client":"B2C","Business_region":"EMEA","first_order":"2023-03-12","last_order":"2023-05-18","quantity_orders":3,"customer_span":67,"avg_days_between_orders":33.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID293","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID294","type_client":"B2B","Business_region":"AMER","first_order":"2022-11-22","last_order":"2022-11-22","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID295","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID296","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-15","last_order":"2022-11-09","quantity_orders":2,"customer_span":25,"avg_days_between_orders":25.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID297","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID298","type_client":"B2C","Business_region":"EMEA","first_order":"2023-01-11","last_order":"2023-01-11","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID101","type_client":"B2C","Business_region":"EMEA","first_order":"2023-07-02","last_order":"2023-07-02","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID299","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID102","type_client":"B2B","Business_region":"EMEA","first_order":"2022-08-11","last_order":"2022-11-15","quantity_orders":3,"customer_span":96,"avg_days_between_orders":48.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID103","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID104","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-05","last_order":"2023-03-19","quantity_orders":3,"customer_span":104,"avg_days_between_orders":52.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID105","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID106","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-09","last_order":"2022-11-30","quantity_orders":3,"customer_span":82,"avg_days_between_orders":41.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID107","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID108","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-02","last_order":"2022-11-20","quantity_orders":3,"customer_span":18,"avg_days_between_orders":9.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID109","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID110","type_client":"B2C","Business_region":"AMER","first_order":"2022-04-28","last_order":"2022-07-21","quantity_orders":2,"customer_span":84,"avg_days_between_orders":84.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID111","type_client":"B2B","Business_region":"EMEA","first_order":"2023-10-24","last_order":"2023-10-24","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID112","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-11","last_order":"2023-04-23","quantity_orders":3,"customer_span":133,"avg_days_between_orders":66.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID113","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID114","type_client":"B2B","Business_region":"EMEA","first_order":"2022-04-30","last_order":"2022-12-15","quantity_orders":3,"customer_span":229,"avg_days_between_orders":114.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID115","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID116","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-08","last_order":"2023-02-21","quantity_orders":3,"customer_span":197,"avg_days_between_orders":98.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID046","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-03","last_order":"2022-11-26","quantity_orders":3,"customer_span":84,"avg_days_between_orders":42.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID023","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID117","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID118","type_client":"B2C","Business_region":"EMEA","first_order":"2022-06-22","last_order":"2022-11-12","quantity_orders":3,"customer_span":143,"avg_days_between_orders":71.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID119","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID120","type_client":"B2B","Business_region":"EMEA","first_order":"2022-06-11","last_order":"2022-09-05","quantity_orders":3,"customer_span":86,"avg_days_between_orders":43.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID121","type_client":"B2C","Business_region":"AMER","first_order":"2023-08-25","last_order":"2023-08-25","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID122","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-09","last_order":"2023-06-11","quantity_orders":3,"customer_span":245,"avg_days_between_orders":122.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID022","type_client":"B2C","Business_region":"EMEA","first_order":"2022-03-20","last_order":"2022-05-12","quantity_orders":3,"customer_span":53,"avg_days_between_orders":26.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID045","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID123","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID003","type_client":"B2B","Business_region":"EMEA","first_order":"2022-07-19","last_order":"2022-07-19","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID124","type_client":"B2C","Business_region":"EMEA","first_order":"2022-11-02","last_order":"2022-11-25","quantity_orders":2,"customer_span":23,"avg_days_between_orders":23.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID125","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID126","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-22","last_order":"2022-08-15","quantity_orders":3,"customer_span":85,"avg_days_between_orders":42.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID127","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID128","type_client":"B2C","Business_region":"AMER","first_order":"2022-09-19","last_order":"2022-10-19","quantity_orders":3,"customer_span":30,"avg_days_between_orders":15.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID017","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID040","type_client":"B2C","Business_region":"EMEA","first_order":"2023-01-05","last_order":"2023-04-12","quantity_orders":3,"customer_span":97,"avg_days_between_orders":48.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID129","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID130","type_client":"B2C","Business_region":"EMEA","first_order":"2023-01-18","last_order":"2023-04-11","quantity_orders":3,"customer_span":83,"avg_days_between_orders":41.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID131","type_client":"B2C","Business_region":"EMEA","first_order":"2023-07-11","last_order":"2023-07-11","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID132","type_client":"B2B","Business_region":"EMEA","first_order":"2022-07-14","last_order":"2022-12-02","quantity_orders":3,"customer_span":141,"avg_days_between_orders":70.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID133","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID134","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-05","last_order":"2023-02-12","quantity_orders":3,"customer_span":69,"avg_days_between_orders":34.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID135","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID136","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-25","last_order":"2022-10-12","quantity_orders":3,"customer_span":48,"avg_days_between_orders":24.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID137","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID138","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-02","last_order":"2023-01-18","quantity_orders":3,"customer_span":77,"avg_days_between_orders":38.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID139","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID140","type_client":"B2C","Business_region":"AMER","first_order":"2022-04-05","last_order":"2022-05-28","quantity_orders":2,"customer_span":53,"avg_days_between_orders":53.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID141","type_client":"B2B","Business_region":"EMEA","first_order":"2023-09-22","last_order":"2023-09-22","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID142","type_client":"B2C","Business_region":"EMEA","first_order":"2023-03-16","last_order":"2023-03-16","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID143","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID144","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-29","last_order":"2022-11-05","quantity_orders":3,"customer_span":160,"avg_days_between_orders":80.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID145","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID146","type_client":"B2C","Business_region":"AMER","first_order":"2022-06-14","last_order":"2022-12-22","quantity_orders":3,"customer_span":191,"avg_days_between_orders":95.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID031","type_client":"B2C","Business_region":"AMER","first_order":"2023-05-12","last_order":"2023-05-12","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID147","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID148","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-22","last_order":"2022-12-25","quantity_orders":3,"customer_span":64,"avg_days_between_orders":32.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID149","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID150","type_client":"B2B","Business_region":"EMEA","first_order":"2022-08-15","last_order":"2022-08-15","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID151","type_client":"B2C","Business_region":"AMER","first_order":"2023-05-18","last_order":"2023-05-18","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID152","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-27","last_order":"2022-08-27","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID153","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID154","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-09","last_order":"2023-03-04","quantity_orders":3,"customer_span":146,"avg_days_between_orders":73.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID155","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID156","type_client":"B2B","Business_region":"EMEA","first_order":"2023-02-07","last_order":"2023-03-14","quantity_orders":3,"customer_span":35,"avg_days_between_orders":17.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID157","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID158","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-01","last_order":"2022-08-25","quantity_orders":3,"customer_span":24,"avg_days_between_orders":12.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID159","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID160","type_client":"B2C","Business_region":"EMEA","first_order":"2022-11-25","last_order":"2023-01-12","quantity_orders":3,"customer_span":48,"avg_days_between_orders":24.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID161","type_client":"B2C","Business_region":"EMEA","first_order":"2023-03-12","last_order":"2023-03-12","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID162","type_client":"B2B","Business_region":"EMEA","first_order":"2022-09-09","last_order":"2022-10-29","quantity_orders":3,"customer_span":50,"avg_days_between_orders":25.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID163","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID164","type_client":"B2C","Business_region":"AMER","first_order":"2022-05-03","last_order":"2022-12-20","quantity_orders":3,"customer_span":231,"avg_days_between_orders":115.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID165","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID166","type_client":"B2C","Business_region":"EMEA","first_order":"2022-09-15","last_order":"2022-10-22","quantity_orders":4,"customer_span":37,"avg_days_between_orders":12.33,"customer_risk":"High Risk","customer_loyalty":"Loyal","recency_score":1,"frequency_score":4,"monetary_span_score":2,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID167","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID168","type_client":"B2B","Business_region":"EMEA","first_order":"2022-12-02","last_order":"2023-03-14","quantity_orders":3,"customer_span":102,"avg_days_between_orders":51.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID169","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID010","type_client":"B2C","Business_region":"EMEA","first_order":"2023-02-11","last_order":"2023-05-22","quantity_orders":3,"customer_span":100,"avg_days_between_orders":50.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID033","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID170","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-01","last_order":"2022-09-05","quantity_orders":2,"customer_span":35,"avg_days_between_orders":35.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID171","type_client":"B2B","Business_region":"EMEA","first_order":"2023-11-26","last_order":"2023-11-26","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID172","type_client":"B2C","Business_region":"EMEA","first_order":"2022-06-18","last_order":"2022-07-25","quantity_orders":3,"customer_span":37,"avg_days_between_orders":18.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID173","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID174","type_client":"B2B","Business_region":"EMEA","first_order":"2022-11-25","last_order":"2023-01-26","quantity_orders":3,"customer_span":62,"avg_days_between_orders":31.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID175","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID176","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-14","last_order":"2023-01-30","quantity_orders":3,"customer_span":108,"avg_days_between_orders":54.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID177","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID178","type_client":"B2C","Business_region":"EMEA","first_order":"2023-02-21","last_order":"2023-03-21","quantity_orders":3,"customer_span":28,"avg_days_between_orders":14.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID179","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID180","type_client":"B2B","Business_region":"EMEA","first_order":"2022-05-20","last_order":"2022-07-15","quantity_orders":3,"customer_span":56,"avg_days_between_orders":28.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID181","type_client":"B2C","Business_region":"AMER","first_order":"2023-10-05","last_order":"2023-10-05","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID182","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-02","last_order":"2023-02-14","quantity_orders":3,"customer_span":74,"avg_days_between_orders":37.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID183","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID184","type_client":"B2C","Business_region":"EMEA","first_order":"2022-05-02","last_order":"2022-05-30","quantity_orders":2,"customer_span":28,"avg_days_between_orders":28.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID185","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID186","type_client":"B2B","Business_region":"EMEA","first_order":"2022-09-12","last_order":"2022-11-17","quantity_orders":3,"customer_span":66,"avg_days_between_orders":33.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID035","type_client":"B2C","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID187","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID188","type_client":"B2C","Business_region":"AMER","first_order":"2022-12-12","last_order":"2022-12-28","quantity_orders":3,"customer_span":16,"avg_days_between_orders":8.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID001","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-15","last_order":"2023-04-06","quantity_orders":2,"customer_span":173,"avg_days_between_orders":173.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID189","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID190","type_client":"B2C","Business_region":"EMEA","first_order":"2022-10-09","last_order":"2022-11-07","quantity_orders":3,"customer_span":29,"avg_days_between_orders":14.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID191","type_client":"B2C","Business_region":"EMEA","first_order":"2023-06-25","last_order":"2023-06-25","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID192","type_client":"B2B","Business_region":"EMEA","first_order":"2022-06-18","last_order":"2022-12-18","quantity_orders":3,"customer_span":183,"avg_days_between_orders":91.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID193","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID194","type_client":"B2C","Business_region":"AMER","first_order":"2022-08-30","last_order":"2022-09-27","quantity_orders":3,"customer_span":28,"avg_days_between_orders":14.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID195","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID007","type_client":"B2C","Business_region":"AMER","first_order":"2023-10-11","last_order":"2023-10-11","quantity_orders":1,"customer_span":0,"avg_days_between_orders":0.0,"customer_risk":"Low Risk","customer_loyalty":"Regular","recency_score":4,"frequency_score":2,"monetary_span_score":1,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID004","type_client":"B2C","Business_region":"EMEA","first_order":"2023-06-17","last_order":"2023-08-12","quantity_orders":2,"customer_span":56,"avg_days_between_orders":56.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":2,"total_points":6,"customer_health_score":"Hiva"},
+{"customer_id":"CID028","type_client":"B2C","Business_region":"EMEA","first_order":"2022-08-11","last_order":"2022-12-15","quantity_orders":2,"customer_span":126,"avg_days_between_orders":126.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID009","type_client":"B2B","Business_region":"EMEA","first_order":"2023-07-17","last_order":"2023-08-07","quantity_orders":2,"customer_span":21,"avg_days_between_orders":21.0,"customer_risk":"Medium Risk","customer_loyalty":"Regular","recency_score":2,"frequency_score":2,"monetary_span_score":1,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID032","type_client":"B2C","Business_region":"AMER","first_order":"2022-10-05","last_order":"2023-01-14","quantity_orders":3,"customer_span":101,"avg_days_between_orders":50.5,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":4,"total_points":7,"customer_health_score":"Hiva"},
+{"customer_id":"CID013","type_client":"B2C","Business_region":"AMER","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"},
+{"customer_id":"CID036","type_client":"B2B","Business_region":"EMEA","first_order":"2023-02-12","last_order":"2023-03-04","quantity_orders":2,"customer_span":20,"avg_days_between_orders":20.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":1,"total_points":4,"customer_health_score":"Hiva"},
+{"customer_id":"CID016","type_client":"B2C","Business_region":"EMEA","first_order":"2022-12-22","last_order":"2023-03-14","quantity_orders":3,"customer_span":82,"avg_days_between_orders":41.0,"customer_risk":"High Risk","customer_loyalty":"Regular","recency_score":1,"frequency_score":2,"monetary_span_score":2,"total_points":5,"customer_health_score":"Hiva"},
+{"customer_id":"CID039","type_client":"B2B","Business_region":"EMEA","first_order":"No records","last_order":"No records","quantity_orders":0,"customer_span":"No records","avg_days_between_orders":0.0,"customer_risk":"Unknown","customer_loyalty":"Low","recency_score":1,"frequency_score":1,"monetary_span_score":1,"total_points":3,"customer_health_score":"Non Hiva"}
+];
+</script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" integrity="sha384-Mx5lkUEQPM1pOJCwFtUICyX45KNojXbkWdYhkKUKsbv391mavbfoAmONbzkgYPzR" crossorigin="anonymous"></script>
+<script>window.echarts || document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js" integrity="sha384-Mx5lkUEQPM1pOJCwFtUICyX45KNojXbkWdYhkKUKsbv391mavbfoAmONbzkgYPzR" crossorigin="anonymous"><\/script>');</script>
+<script>
+(function () {
+  "use strict";
+  const COLORS = { EMEA:"#A2B9C2", AMER:"#F2B729", B2C:"#A2B9C2", B2B:"#F2B729", Exclusive:"#A2B9C2", Hiva:"#F2B729", "Non Hiva":"#5B626E" };
+  const REGIONS = ["AMER","EMEA"], HEALTH = ["Exclusive","Hiva","Non Hiva"];
+  const MUTED = "#CCCCCC", DARK = "#333333", FONT = '"Segoe UI", Inter, Arial, sans-serif';
+  const state = { region:new Set(), health:new Set() };
+
+  // Fixed (loyalty, risk) pairs from the full dataset, so the axis stays stable while filtering
+  const RISKS = ["High Risk","Low Risk","Medium Risk","Unknown"], LOYALTY = ["Loyal","Regular","Low"];
+  const PAIRS = RISKS.flatMap(risk => LOYALTY
+    .filter(loy => DATA.some(d => d.customer_risk === risk && d.customer_loyalty === loy))
+    .map(loy => ({ risk, loy })));
+
+  const count = (rows, key, val) => rows.reduce((n, d) => n + (d[key] === val), 0);
+  // Averages only numeric values: "No records" is skipped, never treated as 0
+  const avg = (rows, key) => {
+    const v = rows.map(d => d[key]).filter(x => typeof x === "number");
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const fmt = v => v === null ? "–" : v.toFixed(2);
+  const pct = (n, total) => total ? (n / total * 100).toFixed(2) + "%" : "0%";
+  const dot = c => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-right:6px"></span>`;
+  const filtered = () => DATA.filter(d =>
+    (!state.region.size || state.region.has(d.Business_region)) &&
+    (!state.health.size || state.health.has(d.customer_health_score)));
+
+  /* ---------- Slicers ---------- */
+  function buildSlicer(id, values) {
+    const box = document.getElementById(id);
+    values.forEach(v => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = v; b.dataset.value = v; b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", () => { state[id].has(v) ? state[id].delete(v) : state[id].add(v); update(); });
+      box.appendChild(b);
+    });
+  }
+  buildSlicer("region", REGIONS);
+  buildSlicer("health", HEALTH);
+  document.getElementById("reset").addEventListener("click", () => { state.region.clear(); state.health.clear(); update(); });
+
+  /* ---------- KPIs ---------- */
+  const shown = {};
+  function animate(id, target, format) {
+    const el = document.getElementById(id), from = shown[id];
+    cancelAnimationFrame(el._raf); clearTimeout(el._end);
+    shown[id] = target;
+    const finish = () => { cancelAnimationFrame(el._raf); el.textContent = target === null ? "–" : format(target); };
+    if (from == null || target === null || from === target) return finish();
+    const start = performance.now();
+    (function step(now) {
+      const t = Math.min(1, Math.max(0, (now - start) / 500)), e = 1 - Math.pow(1 - t, 3);
+      el.textContent = format(from + (target - from) * e);
+      if (t < 1) el._raf = requestAnimationFrame(step);
+    })(start);
+    el._end = setTimeout(finish, 550); // guarantees the final value in background tabs
+  }
+  function kpis(rows) {
+    animate("kTotal", rows.length, v => String(Math.round(v)));
+    animate("kOrders", avg(rows, "quantity_orders"), v => v.toFixed(2));
+    animate("kSpan", avg(rows, "customer_span"), v => v.toFixed(2));
+    animate("kPoints", avg(rows, "total_points"), v => v.toFixed(2));
+    const ranked = HEALTH.map(h => [h, count(rows, "customer_health_score", h)]).sort((a, b) => b[1] - a[1]);
+    const top = ranked.filter(r => r[1] && r[1] === ranked[0][1]).map(r => r[0]);
+    const mode = document.getElementById("kMode");
+    mode.textContent = top.length ? top.join(" / ") : "–";
+    mode.style.fontSize = top.length > 1 ? "18px" : "";
+  }
+
+  function update() {
+    ["region","health"].forEach(id => document.querySelectorAll(`#${id} button`)
+      .forEach(b => b.setAttribute("aria-pressed", state[id].has(b.dataset.value))));
+    document.getElementById("reset").hidden = !(state.region.size || state.health.size);
+    const rows = filtered();
+    kpis(rows);
+    if (window.echarts) render(rows);
+  }
+
+  if (!window.echarts) { document.getElementById("error").style.display = "block"; update(); return; }
+
+  /* ---------- Charts ---------- */
+  const charts = {};
+  ["treemap","regionBar","pie","risk","funnel","points"].forEach(id => charts[id] = echarts.init(document.getElementById(id)));
+
+  const base = () => ({
+    textStyle: { fontFamily: FONT, color: MUTED },
+    animationDuration: 600, animationDurationUpdate: 600, animationEasingUpdate: "cubicOut",
+    tooltip: { trigger:"item", confine:true, backgroundColor:"#222", borderColor:"#777", textStyle:{ color:"#fff", fontFamily:FONT, fontSize:13 } }
+  });
+  const noData = empty => ({ id:"nodata", type:"text", left:"center", top:"middle", invisible:!empty, silent:true,
+    style:{ text:"No data for this selection", fill:MUTED, font:"14px " + FONT } });
+  const valueAxis = extra => Object.assign({ type:"value", min:0, axisLabel:{ color:MUTED }, splitLine:{ lineStyle:{ color:"#666", type:"dotted" } } }, extra);
+
+  function treemap(rows) {
+    const chart = charts.treemap, total = rows.length;
+    // Fixed slice-and-dice layout: EMEA left (B2C | B2B), AMER right (B2C over B2B)
+    const items = [];
+    ["EMEA","AMER"].forEach(region => ["B2C","B2B"].forEach(type => {
+      const regionRows = rows.filter(d => d.Business_region === region);
+      const n = count(regionRows, "type_client", type);
+      if (n) items.push({ name: region + "|" + type, region, type, n, regionTotal: regionRows.length });
+    }));
+    const rect = (it, W, H) => {
+      const emea = count(rows, "Business_region", "EMEA"), wE = W * emea / total;
+      const x0 = it.region === "EMEA" ? 0 : wE, w = it.region === "EMEA" ? wE : W - wE;
+      const first = count(rows.filter(d => d.Business_region === it.region), "type_client", "B2C");
+      if (it.region === "EMEA") {
+        const wF = w * first / it.regionTotal;
+        return it.type === "B2C" ? [x0, 0, wF, H] : [x0 + wF, 0, w - wF, H];
+      }
+      let hF = H * first / it.regionTotal;
+      if (first && first < it.regionTotal) hF = Math.max(20, Math.min(H - 20, hF)); // keep small blocks readable
+      return it.type === "B2C" ? [x0, 0, w, hF] : [x0, hF, w, H - hF];
+    };
+    chart.setOption(Object.assign(base(), {
+      graphic: [noData(!total)],
+      series: [{
+        id:"tm", type:"custom", coordinateSystem:"none",
+        data: items.map(it => ({ name: it.name, value: it.n, item: it })),
+        renderItem: (params, api) => {
+          const it = items[params.dataIndex];
+          if (!it) return;
+          const [x, y, w, h] = rect(it, api.getWidth(), api.getHeight());
+          const firstOfRegion = items.find(o => o.region === it.region) === it;
+          const text = (id, str, tx, ty, align, size, show) => ({ type:"text", name:id, silent:true, z2:10,
+            style:{ text: show ? str : "", x:tx, y:ty, fill:DARK, font:`${size}px ${FONT}`, textVerticalAlign:align } });
+          return { type:"group", children:[
+            { type:"rect", shape:{ x, y, width:w, height:h }, transition:["shape"],
+              style:{ fill:COLORS[it.region], stroke:"#6f7478", lineWidth:1 }, emphasis:{ style:{ opacity:.85 } } },
+            text("region", it.region, x + 6, y + 7, "top", 15, firstOfRegion && h >= 40 && w >= 40),
+            text("type", it.type, x + 6, y + h - 3, "bottom", 13, w >= 28 && h >= 16)
+          ]};
+        }
+      }],
+      tooltip: Object.assign(base().tooltip, { formatter: p => {
+        const it = p.data.item;
+        return `${dot(COLORS[it.region])}<b>${it.region} · ${it.type}</b><br>Customers: <b>${it.n}</b><br>` +
+          `Share of ${it.region}: ${pct(it.n, it.regionTotal)}<br>Share of total: ${pct(it.n, total)}`;
+      } })
+    }), { replaceMerge:["series"] });
+  }
+
+  function regionBar(rows) {
+    charts.regionBar.setOption(Object.assign(base(), {
+      grid:{ left:10, right:22, top:8, bottom:22 },
+      xAxis: valueAxis({ max:200, interval:50 }),
+      yAxis:{ type:"category", data:["Customers"], axisLabel:{ show:false }, axisLine:{ show:false }, axisTick:{ show:false } },
+      series: REGIONS.map(r => ({
+        id:r, name:r, type:"bar", barMaxWidth:18, barGap:"0%", itemStyle:{ color:COLORS[r] },
+        data:[count(rows, "Business_region", r)] })),
+      tooltip: Object.assign(base().tooltip, { formatter: p => `${dot(p.color)}<b>${p.seriesName}</b><br>Customers: <b>${p.value}</b><br>Share: ${pct(p.value, rows.length)}` })
+    }));
+  }
+
+  function pie(rows) {
+    const data = ["B2C","B2B"].map(t => ({ name:t, value:count(rows, "type_client", t), itemStyle:{ color:COLORS[t] } })).filter(d => d.value);
+    charts.pie.setOption(Object.assign(base(), {
+      graphic:[noData(!rows.length)],
+      series:[{ id:"pie", type:"pie", radius:"92%", center:["50%","50%"], startAngle:90, clockwise:true, data,
+        stillShowZeroSum:false, showEmptyCircle:false,
+        label:{ position:"inside", color:DARK, fontSize:13, lineHeight:17, formatter: p => `${p.value}\n(${p.percent.toFixed(2)}%)` },
+        labelLine:{ show:false }, labelLayout:{ hideOverlap:true } }],
+      tooltip: Object.assign(base().tooltip, { formatter: p => `${dot(p.color)}<b>${p.name}</b><br>Customers: <b>${p.value}</b> (${p.percent.toFixed(2)}%)` })
+    }), { replaceMerge:["series"] });
+  }
+
+  function risk(rows) {
+    const value = (p, region) => rows.filter(d => d.customer_risk === p.risk && d.customer_loyalty === p.loy && d.Business_region === region).length;
+    const groups = RISKS.map(r => {
+      const idx = PAIRS.map((p, i) => p.risk === r ? i : -1).filter(i => i >= 0);
+      return { name:r, from:idx[0], to:idx[idx.length - 1] };
+    });
+    const bars = REGIONS.map(r => ({ id:r, name:r, type:"bar", stack:"s", barWidth:"65%", itemStyle:{ color:COLORS[r] }, data:PAIRS.map(p => value(p, r)) }));
+    // Second hierarchy level: risk group labels and dotted separators
+    const level2 = { id:"groups", type:"custom", silent:true, clip:false, tooltip:{ show:false },
+      data: groups.map((g, i) => [i, 0]), encode:{ x:-1, y:1 },
+      renderItem: (params, api) => {
+        const g = groups[params.dataIndex], band = api.size([1, 0])[0], y0 = api.coord([0, 0])[1];
+        const left = api.coord([g.from, 0])[0] - band / 2, right = api.coord([g.to, 0])[0] + band / 2;
+        const line = x => ({ type:"line", shape:{ x1:x, y1:y0 + 4, x2:x, y2:y0 + 40 }, style:{ stroke:"#777", lineDash:[2,3] } });
+        return { type:"group", children:[ line(left), line(right),
+          { type:"text", style:{ text: right - left < 56 ? g.name.replace(" ", "\n") : g.name, x:(left + right) / 2, y:y0 + 24, fill:MUTED, font:"12px " + FONT, lineHeight:12, textAlign:"center", textVerticalAlign:"top" } } ] };
+      } };
+    charts.risk.setOption(Object.assign(base(), {
+      grid:{ left:38, right:8, top:12, bottom:52 },
+      xAxis:{ type:"category", data:PAIRS.map(p => p.loy), axisTick:{ show:false }, axisLine:{ show:false }, axisLabel:{ color:MUTED, interval:0, fontSize:12 } },
+      yAxis: valueAxis({ max:150, interval:50 }),
+      series:[...bars, level2],
+      tooltip: Object.assign(base().tooltip, { trigger:"axis", axisPointer:{ type:"shadow" }, formatter: ps => {
+        const p = PAIRS[ps[0].dataIndex], a = value(p, "AMER"), e = value(p, "EMEA");
+        return `<b>${p.risk} · ${p.loy}</b><br>${dot(COLORS.AMER)}AMER: <b>${a}</b><br>${dot(COLORS.EMEA)}EMEA: <b>${e}</b><br>Total: <b>${a + e}</b>`;
+      } })
+    }));
+  }
+
+  function funnel(rows) {
+    const items = HEALTH.map(h => ({ name:h, n:count(rows, "customer_health_score", h) })).filter(d => d.n).sort((a, b) => b.n - a.n);
+    const max = items.length ? items[0].n : 0;
+    const last = items.length ? items[items.length - 1].n : 0;
+    const geo = api => {
+      const W = api.getWidth(), H = api.getHeight(), left = 82, span = W - left - 6, top = 40, bottom = 40;
+      const row = (H - top - bottom) / 3; // three fixed slots, as in the full report
+      return { H, left, span, top, row, cx:left + span / 2 };
+    };
+    const bracket = (cx, y, w, label, ly) => ({ type:"group", silent:true, children:[
+      ...[[cx - w/2, y, cx + w/2, y], [cx - w/2, y - 9, cx - w/2, y + 9], [cx + w/2, y - 9, cx + w/2, y + 9]]
+        .map(([x1,y1,x2,y2]) => ({ type:"line", shape:{ x1,y1,x2,y2 }, transition:["shape"], style:{ stroke:"#8a8a8a" } })),
+      { type:"text", style:{ text:label, x:cx, y:ly, fill:MUTED, font:"13px " + FONT, textAlign:"center", textVerticalAlign:"middle" } } ] });
+    charts.funnel.setOption(Object.assign(base(), {
+      graphic:[noData(!items.length)],
+      series:[{ id:"fn", type:"custom", coordinateSystem:"none",
+        data: items.map(d => ({ name:d.name, value:d.n })),
+        renderItem: (params, api) => {
+          const i = params.dataIndex, d = items[i];
+          if (!d) return;
+          const g = geo(api), w = Math.max(String(d.n).length * 9 + 8, g.span * d.n / max), y = g.top + i * g.row + g.row * .05, h = g.row * .86;
+          const children = [
+            { type:"rect", name:"bar", shape:{ x:g.cx - w/2, y, width:w, height:h }, transition:["shape"], style:{ fill:"#A2B9C2" }, emphasis:{ style:{ opacity:.85 } } },
+            { type:"text", name:"cat", silent:true, style:{ text:d.name, x:0, y:y + h/2, fill:MUTED, font:"13px " + FONT, textVerticalAlign:"middle" } },
+            { type:"text", name:"val", silent:true, z2:10, style:{ text:String(d.n), x:g.cx, y:y + h/2, fill:DARK, font:"15px " + FONT, textAlign:"center", textVerticalAlign:"middle" } }
+          ];
+          if (i === 0) children.push(bracket(g.cx, 26, g.span, "100%", 8));
+          if (i === items.length - 1) {
+            const by = g.top + items.length * g.row + 12;
+            children.push(bracket(g.cx, by, Math.max(3, g.span * last / max), (last / max * 100).toFixed(1) + "%", by + 20));
+          }
+          return { type:"group", children };
+        } }],
+      tooltip: Object.assign(base().tooltip, { formatter: p => `${dot("#A2B9C2")}<b>${p.name}</b><br>Customers: <b>${p.value}</b><br>Of first level: ${(p.value / max * 100).toFixed(1)}%<br>Of selection: ${pct(p.value, rows.length)}` })
+    }), { replaceMerge:["series"] });
+  }
+
+  function points(rows) {
+    const stats = HEALTH.map(h => {
+      const r = rows.filter(d => d.customer_health_score === h);
+      return { h, n:r.length, avg:avg(r, "total_points") };
+    });
+    charts.points.setOption(Object.assign(base(), {
+      grid:{ left:30, right:8, top:14, bottom:48 },
+      xAxis:{ type:"category", data:HEALTH, name:"Customer Health Score", nameLocation:"middle", nameGap:28, nameTextStyle:{ color:"#fff", fontSize:14 },
+        axisTick:{ show:false }, axisLine:{ show:false }, axisLabel:{ color:MUTED, interval:0 } },
+      yAxis: valueAxis({ max:10, interval:5 }),
+      series:[{ id:"pts", type:"bar", barWidth:"75%", data:stats.map(s => ({ value:s.avg === null ? 0 : s.avg, itemStyle:{ color:COLORS[s.h] } })) }],
+      tooltip: Object.assign(base().tooltip, { formatter: p => {
+        const s = stats[p.dataIndex];
+        return `${dot(COLORS[s.h])}<b>${s.h}</b><br>Avg total points: <b>${fmt(s.avg)}</b><br>Customers: ${s.n}`;
+      } })
+    }));
+  }
+
+  function render(rows) { [treemap, regionBar, pie, risk, funnel, points].forEach(f => f(rows)); }
+
+  update();
+  const ro = new ResizeObserver(entries => entries.forEach(e => { const c = echarts.getInstanceByDom(e.target); if (c) c.resize(); }));
+  Object.values(charts).forEach(c => ro.observe(c.getDom()));
+})();
+</script>
+</body>
+</html>
