@@ -7,7 +7,7 @@ An end-to-end Data Analytics project built with **SQL** and **Power BI** to eval
 </p>
 
 <p align="center">
-  👉 <a href="https://andreibat97.github.io/Sql-PowerBI-customer-churn-rfm/powerbi/dashboard_html.html" target="_blank"><strong>Interactive Dashboard (KYC Command Center)</strong></a>
+  👉 <a href="https://htmlpreview.github.io/?https://github.com/andreibat97/Sql-PowerBI-customer-churn-rfm/blob/main/powerbi/dashboard_html.html" target="_blank"><strong>Interactive Dashboard (Power BI simulation)</strong></a>
 </p>
 
 <p align="center">
