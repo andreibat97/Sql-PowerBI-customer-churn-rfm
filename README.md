@@ -4,7 +4,9 @@ End-to-end customer churn, loyalty, and RFM health score analysis built with SQL
 
 An end-to-end Data Analytics project built with **SQL** and **Power BI** to evaluate customer retention, identify churn risk, and classify buyers into actionable health tiers (`Exclusive`, `Hiva`, and `Non Hiva`).
 
-![Power BI Dashboard Preview](assets/dashboard_preview.png)
+<p align="center">
+  <img src="powerbi/Dashboard_RFM-1.png" alt="Executive BI Dashboard" width="850">
+</p>
 
 ---
 
