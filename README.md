@@ -1,5 +1,5 @@
 # Sql-PowerBI-customer-churn-rfm
-End-to-end customer churn, loyalty, and RFM health score analysis built with SQL (relational schema, views, CTEs) and an interactive Power BI dashboard.
+End-to-end customer churn, loyalty, and RFM health score analysis built with SQL (relational schema, views, Joins, CTEs) and an interactive Power BI dashboard.
 # Customer Churn, Loyalty & RFM Segmentation Analysis
 
 An end-to-end Data Analytics project built with **SQL** and **Power BI** to evaluate customer retention, identify churn risk, and classify buyers into actionable health tiers (`Exclusive`, `Hiva`, and `Non Hiva`).
